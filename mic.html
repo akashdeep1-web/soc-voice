@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-HCFfcQ4eG3izenn/7T84wyLCGSwzSa3zwwx7QqpQKGI='; style-src 'sha256-D1OwryPgWT975M3yq6o7xMSvj++IW3rugExgRKgGFoI='; base-uri 'none'; form-action 'none'; connect-src 'none'; img-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Voice helper</title>
+<style>
+:root{--bg:#120a35;--card:#1d1450;--text:#f1edff;--muted:#b9b0e8;--a:#4a2fd4;--b:#6d4cf0;--bad:#ff8aa5;--ok:#a6ff3d}
+@media (prefers-color-scheme:light){:root{--bg:#f4f2fc;--card:#fff;--text:#1b1540;--muted:#645c8f;--bad:#c01d4f;--ok:#0f7a3e}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;padding:16px}
+.c{width:100%;max-width:380px;background:var(--card);border:1px solid rgba(128,128,160,.3);border-radius:18px;padding:22px;text-align:center}
+h1{font-size:17px;margin:0 0 4px}p{margin:0 0 14px;color:var(--muted);font-size:13.5px}
+button{font:inherit;font-weight:600;color:#fff;border:0;border-radius:999px;padding:12px 22px;cursor:pointer;background:linear-gradient(135deg,var(--a),var(--b))}
+button:focus-visible{outline:3px solid var(--b);outline-offset:2px}
+.mic{width:84px;height:84px;border-radius:50%;font-size:32px;padding:0;margin:6px auto 12px;display:block}
+.live{animation:p 1.2s infinite;background:#d6285a}@keyframes p{50%{opacity:.6}}@media (prefers-reduced-motion:reduce){.live{animation:none}}
+#t{min-height:44px;font-size:16px;margin:8px 0;word-break:break-word}#s{font-size:13px;color:var(--muted);min-height:20px}.bad{color:var(--bad)!important}.ok{color:var(--ok)!important}
+</style></head><body><main class="c">
+<h1>Speak your question</h1><p>This small window only listens and sends the text back. Nothing is stored.</p>
+<button id="m" class="mic" aria-label="Start listening">🎤</button>
+<div id="t" aria-live="polite"></div><div id="s" role="status">Press the microphone and speak.</div>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search),lang=(q.get('lang')||'en-IN').replace(/[^A-Za-z-]/g,'').slice(0,8)||'en-IN',o=q.get('o')||'';
+  // Only reply to the Google Apps Script app that opened this window.
+  var okOrigin=/^https:\/\/([a-z0-9-]+\.)*googleusercontent\.com$/i.test(o)||/^https:\/\/script\.google\.com$/i.test(o)||/^https:\/\/([a-z0-9-]+\.)*google\.com$/i.test(o);
+  var t=document.getElementById('t'),s=document.getElementById('s'),m=document.getElementById('m'),SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,on=false,done=false;
+  function st(x,c){s.textContent=x;s.className=c||'';}
+  function send(text,fin){if(!okOrigin||!window.opener){st('This window was not opened from the SOC app. Close it and press the microphone there.','bad');return;}try{window.opener.postMessage({type:'soc-voice',text:String(text).slice(0,600),final:!!fin},o);}catch(e){}}
+  var errs={'not-allowed':'Microphone is blocked for this page. Click the lock icon → Microphone → Allow, then press the microphone again.','service-not-allowed':'Speech service is blocked. Use Chrome or Edge.','no-speech':'No voice heard. Press the microphone and try again.','audio-capture':'No microphone found.','network':'Speech needs internet.','language-not-supported':'This language is not supported.'};
+  function start(){
+    if(!SR){st('Voice typing needs Chrome or Edge.','bad');return;}
+    if(on&&rec){try{rec.stop();}catch(e){}return;}
+    rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='';
+    rec.onstart=function(){on=true;m.classList.add('live');st('Listening… speak now');};
+    rec.onresult=function(ev){var x='';for(var i=ev.resultIndex;i<ev.results.length;i++){x+=ev.results[i][0].transcript;if(ev.results[i].isFinal)fin=x;}t.textContent=x;send(x,false);};
+    rec.onerror=function(ev){st(errs[ev.error]||('Voice error: '+ev.error),'bad');};
+    rec.onend=function(){on=false;m.classList.remove('live');if(fin&&!done&&okOrigin&&window.opener){done=true;send(fin,true);st('Sent. This window will close.','ok');setTimeout(function(){window.close();},500);}else if(fin&&!okOrigin){st('This window was not opened from the SOC app. Close it and press the microphone there.','bad');}};
+    try{rec.start();}catch(e){st(errs['not-allowed'],'bad');}
+  }
+  m.addEventListener('click',start);setTimeout(start,250);
+})();
+</script></main></body></html>
